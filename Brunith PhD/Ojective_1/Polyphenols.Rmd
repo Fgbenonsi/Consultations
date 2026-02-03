@@ -1,0 +1,117 @@
+---
+title: "Polyphenol"
+author: "Fabrice"
+date: "2026-02-03"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(readr)
+library(emmeans)
+library(openxlsx)
+library(ARTool)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r}
+file_path <- "/Users/fabriceg/Area_ana.csv" 
+df <- read_csv(file_path, show_col_types = FALSE)
+
+names(df)
+
+summary(df)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r}
+df$Treatments <- as.factor(df$Treatments)
+df$Compounds <- as.factor(df$Compounds)
+```
+
+
+
+```{r}
+model <- aov(Area ~ Treatments * Compounds, data = df)
+res <- residuals(model)
+shapiro.test(res)
+```
+
+
+```{r}
+df$Area_sqrt <- sqrt(df$Area)
+model_sqrt <- aov(Area_sqrt ~ Treatments * Compounds, data = df)
+res <- residuals(model_sqrt)
+shapiro.test(res)
+```
+
+
+```{r}
+# Analysis of Variance of Aligned Rank Transformed Data
+model_art <- art(Area ~ Treatments * Compounds, data = df)
+anova(model_art)
+```
+The statistical analysis revealed that both treatment type (F = 182.297, p < 0.001) and compound selection (F = 385.312, p < 0.001) exert highly significant influences on the measured area. Furthermore, the obseved interaction between treatments and compounds (F = 86.842, p < 0.001) indicated that their effects were not additive but interdependent. This significant interaction demonstrated that compound performance varies substantially depending on the treatment applied, meaning that optimal area outcomes require carefully matched treatment-compound combinations rather than independent optimization of either factor alone.
+
+```{r}
+# Compare treatments within each compound
+#art.con(model_art, "Treatments", by = "Compounds", adjust = "holm")
+```
+
+
+```{r}
+#art.con(model_art, "Compounds", by = "Treatments", adjust = "holm")
+```
+
+
+```{r}
+# Convert ART model to linear model for emmeans
+model_art_lm <- artlm(model_art, "Treatments:Compounds")
+
+# Get estimated marginal means
+emm <- emmeans(model_art_lm, ~ Treatments * Compounds)
+
+# Compare treatments within each compound
+simple_effects2 <- contrast(emm, method = "pairwise",by = "Compounds",adjust = "holm")
+print(simple_effects2)
+```
+This output revealed the complex nature of the Treatment × Compound interaction by showing how treatment comparisons differ substantially across compounds. For Compound A, SA1mMCHI10 shows the strongest negative effect compared to control, while for Compound B, SA1mM demonstrates the strongest positive effect. Compound C reveals SA02mM as most distinct from control, whereas Compound D shows SA02mM again as strongly different but in the opposite direction for some comparisons. Compound E displays CHI20 with the most pronounced negative effects, and Compound F shows more moderate but still significant differences with SA1mM being most distinct.
+
+The patterns of significance vary dramatically across compounds, with some treatments showing strong effects for certain compounds but no effects for others, confirming the significant interaction. For instance, CHI30 shows strong negative effects for Compound A but positive effects for Compound E, while SA1mMCHI10 shows consistent strong effects across multiple compounds but with varying directions and magnitudes. These compound-specific treatment profiles demonstrate that optimal treatment selection depends entirely on the compound being used, with no universal best treatment across all compounds.
+
+```{r}
+# Calculate means and SE for each Treatment × Compound combination
+means_table <- df %>%
+  group_by(Treatments, Compounds) %>%
+  summarise(
+    n = n(),
+    mean_area = mean(Area),
+    se_area = sd(Area) / sqrt(n),
+    .groups = 'drop'
+  ) 
+
+wide_table <- means_table %>%
+  dplyr::select(Treatments, Compounds, se_area) %>%
+  pivot_wider(
+    names_from = Compounds,
+    values_from = se_area,
+    names_sort = TRUE
+  ) %>%
+  arrange(Treatments)
+
+print(wide_table, n = nrow(wide_table))
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.

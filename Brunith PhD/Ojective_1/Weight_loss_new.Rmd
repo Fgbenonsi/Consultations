@@ -1,0 +1,146 @@
+---
+title: "Decay"
+author: "Fabrice"
+date: "2026-02-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(dplyr)
+library(tidyr)
+library(car)
+library(readr)
+library(knitr)
+library(openxlsx)
+library(betareg)
+library(statmod)
+library(emmeans)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r}
+file_path <- "/Users/fabriceg/Perte_de_poids.csv" 
+df <- read_csv(file_path, show_col_types = FALSE)
+
+names(df)
+
+df$Treatements <- as.factor(df$Treatements)
+df$Days <- as.factor(df$Days)
+```
+
+
+```{r}
+### Let's calculate observed means and SD for each treatment-day combination
+
+# Let's remove Day 0 since it's our baseline
+df_no0 <- df %>% filter(Days != 0)
+
+observed_stats <- df_no0 %>%
+  group_by(Treatements, Days) %>%
+  summarise(
+    n = n(),
+    observed_mean = mean(Weight_loss),
+    observed_sd = sd(Weight_loss),
+    observed_se = observed_sd / sqrt(n),
+    .groups = 'drop'
+  ) %>%
+  arrange(Days, Treatements)
+
+print(observed_stats, n = nrow(observed_stats))
+```
+
+
+```{r}
+observed_stats <- df_no0 %>%
+  group_by(Treatements, Days) %>%
+  summarise(
+    n = n(),
+    mean_val = mean(Weight_loss),
+    se_val = sd(Weight_loss) / sqrt(n),
+    .groups = 'drop'
+  ) %>%
+  mutate(
+    mean_se = sprintf("%.1f ± %.1f", mean_val, se_val)
+  ) %>%
+  dplyr::select(Treatements, Days, mean_se) %>%
+  pivot_wider(
+    names_from = Days,
+    values_from = mean_se,
+    names_prefix = "Day_"
+  ) %>%
+  arrange(Treatements)
+
+print(observed_stats, n = nrow(observed_stats))
+```
+
+
+
+```{r}
+# Let's convert percentage to proportion (0-1)
+df_no0$Weight_loss_prop <- df_no0$Weight_loss / 100
+
+df_no0$Weight_loss_asin <- asin(sqrt(df_no0$Weight_loss_prop))
+
+# ANOVA
+model_asin <- aov(Weight_loss_asin ~ Treatements * Days, data = df_no0)
+
+residuals <- residuals(model_asin)
+
+shapiro.test(residuals)
+```
+The Shapiro-Wilk test indicates strong evidence of non-normality in the residuals of the arcsine-transformed ANOVA model. With a p-value of 0.005, which is less than 0.05.Therefore, we reject the null hypothesis that the residuals follow a normal distribution. This significant departure from normality violates a key assumption of ANOVA, calling into question the validity of any subsequent F-tests or p-values derived from this model. The arcsine transformation, while traditionally used for proportion data, has failed to adequately normalize the residuals in this case, suggesting that alternative analytical approaches such as beta regression or non-parametric methods would be more appropriate for this percentage data.
+
+```{r}
+############################################# Beta Regression ########################################################
+# Convertion into proportion
+df_no0$Weight_loss_prop <- df_no0$Weight_loss / 100
+
+df_no0$Days <- factor(df_no0$Days)
+df_no0$Treatements<-factor(df_no0$Treatements)
+
+# Beta regression
+model_no0 <- betareg(Weight_loss_prop ~ Treatements * Days, data = df_no0)
+summary(model_no0)
+
+
+#Convert logit to probability of the intercept
+intercept_logit <- -2.662752
+intercept_prob <- exp(intercept_logit) / (1 + exp(intercept_logit))
+intercept_percent <- intercept_prob * 100
+intercept_percent
+```
+The beta regression analysis revealed significant effects of both storage time and treatments on pineapple weight loss percentage. The model showed excellent fit to the data (pseudo R² = 0.93). Storage time has a strong, statistically significant effect on weight loss (p < 0.001). Pineapples stored for 14 days showed greater weight loss compared to those stored for only 7 days, which is biologically expected as longer storage leads to more moisture evaporation and respiration. Treatment effectiveness varied, with the SA1mMCHI10 combination showing the most significant reduction in weight loss, while CHI10 and SA02mM treatments demonstrated marginal benefits. Most treatments maintained consistent effectiveness over time, as indicated by non-significant treatment-by-day interactions, though CHI20 showed a marginally significant interaction suggesting its effect may change with longer storage. The control group experienced approximately 6.5% weight loss after 7 days, providing a baseline for comparison. These findings suggest that chitosan-salicylic acid combination treatments, particularly SA1mMCHI10, offer promising preservation effects that remain stable across the 7 to 14 day storage period tested.
+
+```{r}
+predictions <- emmeans(model_no0, ~ Treatements * Days, type = "response")
+summary(predictions)
+```
+
+
+```{r}
+# Convert back to percentages
+predictions_percent <- summary(predictions)
+predictions_percent$percent <- predictions_percent$emmean * 100
+predictions_percent$lower <- predictions_percent$asymp.LCL * 100
+predictions_percent$upper <- predictions_percent$asymp.UCL * 100
+print(predictions_percent[, c("Treatements", "Days", "percent", "lower", "upper")], digits = 2)
+
+# Treatment which has the lowest weight loss at Day 14
+day14_results <- predictions_percent[predictions_percent$Days == 14, ]
+best_treatment <- day14_results[which.min(day14_results$percent), ]
+cat("\nBest treatment at Day 14:", best_treatment$Treatements, 
+    "with", round(best_treatment$percent, 1), "% weight loss\n")
+```
+
+
+```{r}
+# Pairwise comparisons at Day 7
+pairs(emmeans(model_no0, ~ Treatements | Days), adjust = "tukey")
+```

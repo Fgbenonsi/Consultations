@@ -1,0 +1,94 @@
+---
+title: "Firmness"
+author: "Fabrice"
+date: "2026-02-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(readr)
+library(emmeans)
+library(openxlsx)
+library(ARTool)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r}
+file_path <- "/Users/fabriceg/Firmess.csv" 
+df <- read_csv(file_path, show_col_types = FALSE)
+
+names(df)
+
+summary(df)
+```
+
+
+```{r}
+df$Treatments <- as.factor(df$Treatments)
+df$Days <- as.factor(df$Days)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r}
+### Let's calculate observed means and SD for each treatment-day combination
+
+observed_stats <- df %>%
+  group_by(Treatments, Days) %>%
+  summarise(
+    n = n(),
+    observed_mean = mean(Firmess_Base),
+    observed_sd = sd(Firmess_Base),
+    observed_se = observed_sd / sqrt(n),
+    .groups = 'drop'
+  ) %>%
+  arrange(Days, Treatments)
+
+print(observed_stats, n = nrow(observed_stats))
+```
+
+
+```{r}
+model <- aov(Firmess_Base ~ Treatments * Days, data = df)
+res <- residuals(model)
+shapiro.test(res)
+```
+
+
+```{r}
+df$Firmess_sqrt <- sqrt(df$Firmess_Base)
+model_sqrt <- aov(Firmess_sqrt ~ Treatments * Days, data = df)
+res <- residuals(model_sqrt)
+shapiro.test(res)
+```
+
+
+```{r}
+# Analysis of Variance of Aligned Rank Transformed Data
+model_art <- art(Firmess_Base ~ Treatments * Days, data = df)
+anova(model_art)
+```
+
+
+```{r}
+art.con(model_art, "Days", adjust = "holm")
+```
+
+
+
+
+The Aligned Rank Transform ANOVA revealed a highly significant effect of storage duration on pineapple firmness (F(2,120) = 121.49, p < 0.001), while treatment effects (F(9,120) = 1.52, p = 0.148) and the Treatment × Days interaction (F(18,120) = 1.50, p = 0.101) were not statistically significant. Post-hoc pairwise comparisons with Holm adjustment showed that firmness at Day 0 differed significantly from both Day 7 (p < 0.001) and Day 14 (p < 0.001), but firmness did not differ between Day 7 and Day 14 (p = 0.968).
+
+Pineapple firmness decreased significantly immediately after harvest, with substantial textural changes occurring within the first 7 days of storage. However, firmness remained stable between 7 and 14 days of storage, suggesting that most textural deterioration occurs during the initial postharvest period. The preservation treatments tested had no significant effect on firmness maintenance, indicating that these treatments are ineffective at slowing the natural textural softening of pineapple during storage.

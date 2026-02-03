@@ -1,0 +1,246 @@
+---
+title: "Untitled"
+author: "Fabrice"
+date: "2026-02-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(dplyr)
+library(tidyr)
+library(FSA)          
+library(car)
+library(dunn.test)
+library(readr)
+library(knitr)
+library(openxlsx)
+```
+
+
+
+```{r}
+#  Load and prepare data
+file_path <- "/Users/fabriceg/Biochimie_analysis_2.csv" 
+df <- read_csv(file_path, show_col_types = FALSE)
+
+df$Treatments <-as.factor(df$Treatments)
+```
+
+
+```{r}
+############################################# pH #############################################
+model <- aov(pH ~ Treatments, data = df)
+
+res <- residuals(model)
+
+# Shapiro-Wilk test
+shapiro.test(res)
+# Levene test
+leveneTest(pH ~ Treatments, data = df)
+
+# QQ plot
+qqnorm(res)
+qqline(res)
+```
+
+
+The Shapiro-Wilk test reveals significant evidence of non-normality in the pH data residuals with a p-value of 0.0002439, indicating a violation of the normality assumption required for valid linear model inference. However, Levene's test shows no significant evidence against homogeneity of variance across treatment groups with a p-value of 0.1025, suggesting the assumption of equal variances is reasonable. 
+
+```{r}
+############################### Log transformation (Not making good sense in this case as we are with pH but we try) #############
+df$pH_log <- log(df$pH + 1)
+model_log <- aov(pH_log ~ Treatments, data = df)
+
+res_log<- residuals(model_log)
+
+# Shapiro-Wilk test
+shapiro.test(res_log)
+
+# QQ plot
+qqnorm(res_log)
+qqline(res_log)
+```
+
+
+The log transformation of pH values has failed to normalize the residuals, as evidenced by the Shapiro-Wilk test p-value of 0.0001501 which remains highly significant. This continued violation of normality after transformation suggests that the underlying distributional issues persist despite the logarithmic scaling attempt. The persistence of non-normality indicates that either more sophisticated transformations are needed.
+
+```{r}
+df$H_conc <- 10^(-df$pH)
+model_H <- aov(H_conc ~ Treatments, data = df)
+
+res_H<- residuals(model_H)
+
+# Shapiro-Wilk test
+shapiro.test(res_H)
+
+# QQ plot
+qqnorm(res_H)
+qqline(res_H)
+```
+
+
+The transformation to hydrogen ion concentration has not achieved normalization of the residuals, as demonstrated by the highly significant Shapiro-Wilk test p-value of 2.103e-06. This persistent violation of the normality assumption indicates that linear modeling remains inappropriate for these data despite the physicochemical transformation. Given the repeated failures of both logarithmic and hydrogen ion concentration transformations to establish normality, non-parametric statistical methods should be employed for analyzing treatment effects on pH measurements.
+
+```{r}
+kruskal.test(pH ~ Treatments, data = df)
+dunnTest(pH ~ Treatments, data = df, method = "holm")
+```
+
+
+
+The Kruskal-Wallis test reveals highly significant differences in pH among treatments, with a p-value of 4.924e-16 indicating that at least some treatment groups differ in their median pH values.
+
+```{r}
+############################################# TA #############################################
+model <- aov(TA ~ Treatments, data = df)
+
+res <- residuals(model)
+
+# Shapiro-Wilk test
+shapiro.test(res)
+# Levene test
+leveneTest(TA ~ Treatments, data = df)
+
+# QQ plot
+qqnorm(res)
+qqline(res)
+```
+
+
+The analysis of variance assumptions are violated for titratable acidity data. The Shapiro-Wilk test indicates significant non-normality of residuals with a p-value of 0.004908, while Levene's test shows strong evidence of heterogeneous variances across treatment groups with a p-value of 0.0001706. These dual violations of both normality and homogeneity of variance assumptions invalidate the use of standard ANOVA for these data, necessitating alternative analytical approaches.
+
+```{r}
+df$TA_log <- log(df$TA + 1)
+model_log <- aov(TA_log ~ Treatments, data = df)
+
+res_log<- residuals(model_log)
+
+# Shapiro-Wilk test
+shapiro.test(res_log)
+
+# QQ plot
+qqnorm(res_log)
+qqline(res_log)
+```
+
+
+The logarithmic transformation of titratable acidity values has also failed to normalize the data with a Shapiro-Wilk test p-value of 0.01097. This persistent violation of the normality assumption suggests that transformation alone is insufficient to meet parametric test requirements for these TA measurements.
+
+```{r}
+kruskal.test(TA ~ Treatments, data = df)
+dunnTest(TA ~ Treatments, data = df, method = "holm")
+```
+
+
+The Kruskal-Wallis test reveals highly significant differences in titratable acidity among treatments with a p-value of 6.957e-16.
+
+```{r}
+############################################# TSS #############################################
+model <- aov(TSS ~ Treatments, data = df)
+
+res <- residuals(model)
+
+# Shapiro-Wilk test
+shapiro.test(res)
+# Levene test
+leveneTest(TSS ~ Treatments, data = df)
+
+# QQ plot
+qqnorm(res)
+qqline(res)
+```
+
+
+```{r}
+df$TSS_sqrt <- sqrt(df$TSS)
+model_sqrt <- aov(TSS_sqrt ~ Treatments, data = df)
+
+res_sqrt<- residuals(model_sqrt)
+
+# Shapiro-Wilk test
+shapiro.test(res_sqrt)
+
+# QQ plot
+qqnorm(res_sqrt)
+qqline(res_sqrt)
+```
+
+
+```{r}
+df$TSS_log <- log(df$TSS)
+model_log <- aov(TSS_log ~ Treatments, data = df)
+res_log <- residuals(model_log)
+shapiro.test(res_log)
+qqnorm(res_log); qqline(res_log)
+```
+
+
+```{r}
+kruskal.test(TSS ~ Treatments, data = df)
+dunnTest(TSS ~ Treatments, data = df, method = "holm")
+```
+
+
+```{r}
+############################################# Dry_matter #############################################
+model <- aov(Dry_Matter ~ Treatments, data = df)
+
+res <- residuals(model)
+
+# Shapiro-Wilk test
+shapiro.test(res)
+# Levene test
+leveneTest(Dry_Matter ~ Treatments, data = df)
+
+# QQ plot
+qqnorm(res)
+qqline(res)
+```
+
+
+```{r}
+kruskal.test(Dry_Matter ~ Treatments, data = df)
+dunnTest(Dry_Matter ~ Treatments, data = df, method = "holm")
+```
+
+
+```{r}
+# Function to compute Mean and SE
+mean_se <- function(x) {
+  x <- x[!is.na(x)]
+  c(
+    Mean = mean(x),
+    SE   = sd(x) / sqrt(length(x))
+  )
+}
+
+# Summary table
+summary_table <- df %>%
+  group_by(Treatments) %>%
+  summarise(
+    pH_Mean = mean(pH, na.rm = TRUE),
+    pH_SE   = sd(pH, na.rm = TRUE)/sqrt(sum(!is.na(pH))),
+
+    TA_Mean = mean(TA, na.rm = TRUE),
+    TA_SE   = sd(TA, na.rm = TRUE)/sqrt(sum(!is.na(TA))),
+
+    TSS_Mean = mean(TSS, na.rm = TRUE),
+    TSS_SE   = sd(TSS, na.rm = TRUE)/sqrt(sum(!is.na(TSS))),
+
+    Dry_Matter_Mean = mean(Dry_Matter, na.rm = TRUE),
+    Dry_Matter_SE   = sd(Dry_Matter, na.rm = TRUE)/sqrt(sum(!is.na(Dry_Matter)))
+  )
+
+summary_table_fmt <- summary_table %>%
+  mutate(
+    pH = sprintf("%.3f ± %.3f", pH_Mean, pH_SE),
+    TA = sprintf("%.3f ± %.3f", TA_Mean, TA_SE),
+    TSS = sprintf("%.3f ± %.3f", TSS_Mean, TSS_SE),
+    Dry_Matter = sprintf("%.3f ± %.3f", Dry_Matter_Mean, Dry_Matter_SE)
+  ) %>%
+  select(Treatments, pH, TA, TSS, Dry_Matter)
+
+print(summary_table_fmt)
+```
